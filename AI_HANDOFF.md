@@ -10,7 +10,9 @@
 ## Текущий статус
 
 - **Шаг 1 из 7 — ВЫПОЛНЕН.** Каркас Vite + React + TS создан, типы трассы определены, `npm run build` проходит без ошибок (tsc strict + vite build, ✓ built).
-- Шаги 2–7 — не начаты.
+- **Подшаг 4.1 — ВЫПОЛНЕН.** Создан базовый 3D-вьюпорт `src/components/Viewport3D.tsx` (пропсы `{ blueprint: TrackBlueprint; showDimensions?: boolean }`): тёмно-графитовый фон `#0f172a`, перспективная камера, `WebGLRenderer` (antialias, ResizeObserver), `OrbitControls`, сетка пола `GridHelper` (шаг 1 м, Y = 0), полупрозрачный каркас границ помещения с рёбрами (`EdgesGeometry` + `LineSegments`) при `!isUnlimited`, плавная циановая линия траектории (`CatmullRomCurve3` по `splinePoints`, `#38bdf8`), стартовый маркер, полный `dispose` геометрий/материалов/рендерера при размонтировании и смене `blueprint`. `src/App.tsx` обновлён: вьюпорт на весь экран (100vw × 100vh) с тестовым `blueprint`.
+- Следующий подшаг — **4.2**: добавить в `Viewport3D.tsx` 3D-ворота (по `blueprint.gates`), номера ворот и размерные линии (при `showDimensions === true`).
+- Остальные шаги — см. статус выше; модули Шага 2–3 (`src/core/`) в этом журнале не описаны, но существуют в репозитории и не изменялись.
 
 ---
 
@@ -85,3 +87,4 @@ export function generateTrack(config: TrackConfig): TrackBlueprint;
 ## История шагов
 
 - **Шаг 1 (выполнен):** каркас Vite+React+TS, зависимости установлены (`npm install --no-audit --no-fund`), типы `src/types/track.ts`, журнал создан. Проверка: `npm run build` — успешно (tsc strict + vite build без ошибок).
+- **Подшаг 4.1 (выполнен):** создан `src/components/Viewport3D.tsx` (базовый 3D-вьюпорт Three.js: сцена `#0f172a`, камера, WebGLRenderer + ResizeObserver, OrbitControls, GridHelper 1 м, каркас комнаты с EdgesGeometry, линия траектории по splinePoints, dispose-очистка), `src/App.tsx` переведён на полноэкранный вьюпорт с тестовым blueprint. Проверка: `npm run build` — успешно. Зависимости не добавлялись (three/@types/three уже в package.json; node_modules установлены через `npm install --no-audit --no-fund`).
