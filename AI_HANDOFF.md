@@ -9,10 +9,29 @@
 
 ## Текущий статус
 
+> ✅ **РАЗРАБОТКА ЗАВЕРШЕНА: все 7 шагов (1–7) полностью выполнены.** Финальная сборка `npm run build` (tsc strict + vite build) проходит без ошибок.
+
+### Шпаргалка по запуску
+
+```bash
+npm install   # установка зависимостей (vite, react, three, lucide-react и dev-зависимости)
+npm run dev   # запуск дев-сервера Vite (http://localhost:5173)
+```
+
+Дополнительно: `npm run build` — production-сборка (tsc + vite build), `npm run preview` — предпросмотр собранного приложения.
+
+- **Шаг 7 из 7 — ПОЛНОСТЬЮ ВЫПОЛНЕН** (подшаги 7.1–7.2): 7.1 — создан `src/utils/exporters.ts` (экспорт/импорт, Y-up, метры); 7.2 — в `src/App.tsx` добавлена компактная панель кнопок в правой части верхней шапки: «Скачать SVG» (`exportBlueprintSVG()`), «Скачать PNG» (`exportBlueprintPNG()`), «Экспорт 3D (.OBJ)» (`exportTrackOBJ(blueprint)`), «Сохранить .JSON» (`exportTrackJSON(blueprint)`), «Загрузить .JSON» (скрытый `<input type="file" accept=".json">`; загруженный `TrackBlueprint` подставляется в состояние и обновляет `config`). Проверка: `npm run build` — успешно.
 - **Шаг 1 из 7 — ВЫПОЛНЕН.** Каркас Vite + React + TS создан, типы трассы определены, `npm run build` проходит без ошибок (tsc strict + vite build, ✓ built).
 - **Шаг 2 из 7 — ВЫПОЛНЕН** (подшаги 2.1–2.3): созданы `src/core/math.ts` (математические утилиты), `src/core/collision.ts` (валидация ворот) и `src/core/generator.ts` (базовый генератор `generateTrack`, цикл до 30 попыток, seed = config.seed + attempt * 7919). Тестовая страница в `src/App.tsx` вызывает генератор для 5" дрона и показывает `isValid`, `totalLength`, `warnings`, координаты ворот. `npm run build` — успешно.
 - **Шаг 3 из 7 — ВЫПОЛНЕН** (подшаги 3.1–3.2): создан `src/core/tricks.ts` (геометрия трюковых участков по `TrickType`, `buildTrickSegment`); в `src/core/generator.ts` трюковые сегменты встроены в контрольные точки сплайна, воротам назначаются трюковые `GateData.type`, предупреждения попадают в `TrackBlueprint.warnings` без дубликатов. В тестовом конфиге `src/App.tsx` — `tricks: ['slalom', 'powerloop']`. Следующий шаг: **Шаг 4 — `src/components/Viewport3D.tsx`** (3D-сцена Three.js по `TrackBlueprint`: комната, ворота с типами, сплайн).
-- **Шаг 7 — начат. Подшаг 7.1 — ВЫПОЛНЕН:** создан `src/utils/exporters.ts` (утилиты экспорта/импорта, Y-up, метры): `exportBlueprintSVG`, `exportBlueprintPNG` (canvas, scale = 2, белый фон), `exportTrackOBJ` (временная `THREE.Group` с рамками ворот + пол комнаты при `!isUnlimited`, `OBJExporter` из `three/examples/jsm/exporters/OBJExporter.js`), `exportTrackJSON`, `importTrackJSON(file): Promise<TrackBlueprint>` (проверка полей `config`, `gates`, `splinePoints`). Существующие файлы не изменялись. Следующий подшаг: **7.2 — добавить кнопки экспорта в `App.tsx`** (SVG/PNG/OBJ/JSON + импорт JSON через `<input type="file">`, вызов функций из `src/utils/exporters.ts`).
+- **Подшаг 7.1 (выполнен):** создан `src/utils/exporters.ts` (утилиты экспорта/импорта, Y-up, метры): `exportBlueprintSVG`, `exportBlueprintPNG` (canvas, scale = 2, белый фон), `exportTrackOBJ` (временная `THREE.Group` с рамками ворот + пол комнаты при `!isUnlimited`, `OBJExporter` из `three/examples/jsm/exporters/OBJExporter.js`), `exportTrackJSON`, `importTrackJSON(file): Promise<TrackBlueprint>` (проверка полей `config`, `gates`, `splinePoints`). Существующие файлы не изменялись.
+- **Подшаг 7.2 (выполнен, финальный):** обновлён только `src/App.tsx` (`track.ts`, `core/*`, `utils/exporters.ts`, `README.md` не менялись; контракт типов не тронут):
+  - верхняя шапка (`<header>`): заголовок слева, справа — компактная панель кнопок экспорта/импорта;
+  - «Скачать SVG» → `exportBlueprintSVG()`, «Скачать PNG» → `exportBlueprintPNG()` (работают с `#track-blueprint-svg`, при отсутствии элемента показывают подсказку);
+  - «Экспорт 3D (.OBJ)» → `exportTrackOBJ(blueprint)`, «Сохранить .JSON» → `exportTrackJSON(blueprint)`;
+  - «Загрузить .JSON» → скрытый `<input type="file" accept=".json">` (ref + клик по кнопке); при выборе файла вызывается `importTrackJSON(file)`, загруженный `TrackBlueprint` сохраняется в состояние и `config` обновляется из `bp.config`; ошибки импорта выводятся через alert; input сбрасывается для повторной загрузки того же файла;
+  - чертёж: `blueprint = imported ?? generateTrack(config)` (после импорта отображается загруженный чертёж, виден бейдж «Загружен чертёж из .JSON»).
+  Проверка: `npm run build` — успешно (tsc strict + vite build без ошибок). **Все 7 шагов завершены.**
 
 ---
 
