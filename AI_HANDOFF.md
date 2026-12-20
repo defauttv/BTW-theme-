@@ -10,7 +10,8 @@
 ## Текущий статус
 
 - **Шаг 1 из 7 — ВЫПОЛНЕН.** Каркас Vite + React + TS создан, типы трассы определены, `npm run build` проходит без ошибок (tsc strict + vite build, ✓ built).
-- Шаги 2–7 — не начаты.
+- **Шаг 2 из 7 — В РАБОТЕ. Подшаг 2.1 ВЫПОЛНЕН:** созданы математические утилиты `src/core/math.ts` (см. «История шагов»). Остальная часть Шага 2 (`src/core/generator.ts`) — не начата.
+- Шаги 3–7 — не начаты.
 
 ---
 
@@ -85,3 +86,9 @@ export function generateTrack(config: TrackConfig): TrackBlueprint;
 ## История шагов
 
 - **Шаг 1 (выполнен):** каркас Vite+React+TS, зависимости установлены (`npm install --no-audit --no-fund`), типы `src/types/track.ts`, журнал создан. Проверка: `npm run build` — успешно (tsc strict + vite build без ошибок).
+- **Подшаг 2.1 (выполнен):** создан `src/core/math.ts` — математические утилиты генератора (без новых зависимостей, только `three` и типы из `src/types/track.ts`; контракт типов не менялся). Экспортируемые функции:
+  - `createRng(seed: number): () => number` — детерминированный PRNG Mulberry32, числа в `[0, 1)`.
+  - `getFlightLimits(config: TrackConfig): FlightLimits` — `{ minTurnRadius, safeMargin, effectiveWidth, effectiveDepth, effectiveHeight }` по `droneSizeMm` и `difficulty` (beginner — большие отступы/радиус, pro — плотнее к стенам); при `isUnlimited === true` — виртуальная площадка 60 × 60 × 25 м.
+  - `computeGateRotation(tangent: THREE.Vector3): [number, number, number]` — углы Эйлера (XYZ), разворачивающие локальную ось `+Z` ворот вдоль касательной без завала горизонта (roll = 0; стабильный запасной ориентир для почти вертикальных касательных).
+  - `getGateCorners(position, rotation, width, height): THREE.Vector3[]` — 4 мировых угла прямоугольной рамки ворот в Y-up (нижний левый → нижний правый → верхний правый → верхний левый).
+  Проверка: `npm run build` — успешно (tsc strict + vite build без ошибок).
