@@ -1,7 +1,8 @@
 /**
  * src/App.tsx
- * Подшаг 7.2 — финальная сборка: тестовая страница генератора + панель
- * кнопок экспорта/импорта в правой части верхней шапки.
+ * Финальная сборка приложения (все 7 шагов): Sidebar (параметры) +
+ * Viewport3D (Three.js) + Blueprint2D (чертёж + спецификация) + панель
+ * кнопок экспорта/импорта в правой части верхней шапки (Подшаг 7.2).
  *
  * Экспорт: SVG / PNG (2D-чертёж), OBJ (3D), JSON (чертёж) — функции из
  * `src/utils/exporters.ts`. Импорт: скрытый <input type="file" accept=".json">,
@@ -9,8 +10,12 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
+import type { ChangeEvent, CSSProperties } from 'react';
 import type { TrackBlueprint, TrackConfig } from './types/track';
 import { DRONE_PRESET_MM, generateTrack } from './core/generator';
+import Sidebar from './components/Sidebar';
+import Viewport3D from './components/Viewport3D';
+import Blueprint2D from './components/Blueprint2D';
 import {
   exportBlueprintPNG,
   exportBlueprintSVG,
@@ -39,7 +44,7 @@ const BASE_CONFIG: TrackConfig = {
 const fmt = (v: number): string => v.toFixed(2);
 
 /** Компактная стилизация кнопки панели экспорта. */
-const exportButtonStyle: React.CSSProperties = {
+const exportButtonStyle: CSSProperties = {
   padding: '4px 10px',
   fontSize: '0.8rem',
   border: '1px solid #999',
@@ -63,7 +68,7 @@ function App() {
   );
 
   /** Обработка выбора .json файла: импорт чертежа + обновление config. */
-  const handleImportFile = (event: React.ChangeEvent<HTMLInputElement>): void => {
+  const handleImportFile = (event: ChangeEvent<HTMLInputElement>): void => {
     const input = event.target;
     const file = input.files?.[0];
     if (file === undefined || file === null) return;
@@ -82,7 +87,7 @@ function App() {
   };
 
   return (
-    <div style={{ padding: '2rem', fontFamily: 'system-ui, sans-serif', maxWidth: 960 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', fontFamily: 'system-ui, sans-serif', background: '#0b1220', color: '#e2e8f0' }}>
       {/* ---------- Верхняя шапка: заголовок слева, панель экспорта справа ---------- */}
       <header
         style={{
@@ -91,9 +96,9 @@ function App() {
           justifyContent: 'space-between',
           gap: '1rem',
           flexWrap: 'wrap',
-          borderBottom: '1px solid #ddd',
-          paddingBottom: '0.75rem',
-          marginBottom: '1rem',
+          borderBottom: '1px solid #1f2937',
+          padding: '0.6rem 1rem',
+          flexShrink: 0,
         }}
       >
         <h1 style={{ margin: 0, fontSize: '1.3rem' }}>FPV Track Generator</h1>
@@ -151,77 +156,36 @@ function App() {
         </nav>
       </header>
 
-      <p>
-        Конфигурация: 5&quot; дрон ({config.droneSizeMm} мм), комната {config.roomWidth} ×{' '}
-        {config.roomDepth} × {config.roomHeight} м, ворот: {config.gateCount}, сложность:{' '}
-        {config.difficulty}, seed: {config.seed}.{' '}
-        {imported !== null && (
-          <b style={{ color: '#0a66c2' }}>Загружен чертёж из .JSON.</b>
-        )}
-      </p>
+      {/* ---------- Основной макет: Sidebar | Viewport3D | Blueprint2D ---------- */}
+      <main style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+        <Sidebar config={config} onChange={(next) => { setImported(null); setConfig(next); }} />
 
-      <h2>Результат</h2>
-      <ul>
-        <li>
-          <b>isValid:</b>{' '}
-          <span style={{ color: blueprint.isValid ? 'green' : 'crimson' }}>
-            {String(blueprint.isValid)}
-          </span>
-        </li>
-        <li>
-          <b>totalLength:</b> {fmt(blueprint.totalLength)} м
-        </li>
-      </ul>
+        <section style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+          <div style={{ padding: '0.5rem 1rem', fontSize: '0.85rem', borderBottom: '1px solid #1f2937', flexShrink: 0 }}>
+            Комната {config.roomWidth} × {config.roomDepth} × {config.roomHeight} м · ворот: {config.gateCount} ·
+            сложность: {config.difficulty} · seed: {config.seed} · длина: {fmt(blueprint.totalLength)} м ·{' '}
+            <span style={{ color: blueprint.isValid ? '#4ade80' : '#f87171' }}>
+              isValid: {String(blueprint.isValid)}
+            </span>
+            {imported !== null && <b style={{ color: '#60a5fa' }}> · Загружен чертёж из .JSON.</b>}
+          </div>
+          <div style={{ flex: 1, minHeight: 0 }}>
+            <Viewport3D blueprint={blueprint} />
+          </div>
+          {blueprint.warnings.length > 0 && (
+            <ul style={{ margin: 0, padding: '0.4rem 1rem', listStyle: 'none', fontSize: '0.8rem', color: '#fbbf24', maxHeight: 90, overflowY: 'auto', flexShrink: 0 }}>
+              {blueprint.warnings.map((w, i) => (
+                <li key={i}>⚠ {w}</li>
+              ))}
+            </ul>
+          )}
+        </section>
 
-      <h3>Warnings ({blueprint.warnings.length})</h3>
-      {blueprint.warnings.length === 0 ? (
-        <p>— нет —</p>
-      ) : (
-        <ul>
-          {blueprint.warnings.map((w, i) => (
-            <li key={i}>{w}</li>
-          ))}
-        </ul>
-      )}
-
-      <h3>Ворота ({blueprint.gates.length})</h3>
-      <table border={1} cellPadding={6} style={{ borderCollapse: 'collapse', width: '100%' }}>
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>ID</th>
-            <th>Тип</th>
-            <th>Позиция [x, y, z], м</th>
-            <th>До след. по прямой, м</th>
-            <th>До след. по сплайну, м</th>
-            <th>Зазор до стен, м</th>
-          </tr>
-        </thead>
-        <tbody>
-          {blueprint.gates.map((g) => (
-            <tr key={g.id}>
-              <td>{g.index}</td>
-              <td>{g.id}</td>
-              <td>{g.type}</td>
-              <td>
-                [{fmt(g.position[0])}, {fmt(g.position[1])}, {fmt(g.position[2])}]
-              </td>
-              <td>{fmt(g.distanceToNextStraight)}</td>
-              <td>{fmt(g.distanceToNextSpline)}</td>
-              <td>{fmt(g.wallClearance)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <h3>Опорные точки сплайна ({blueprint.splinePoints.length})</h3>
-      <ol>
-        {blueprint.splinePoints.map((p, i) => (
-          <li key={i}>
-            [{fmt(p[0])}, {fmt(p[1])}, {fmt(p[2])}]
-          </li>
-        ))}
-      </ol>
+        <section style={{ width: 560, flexShrink: 0, overflowY: 'auto', padding: '0.75rem 1rem', borderLeft: '1px solid #1f2937', background: '#ffffff', color: '#0f172a' }}>
+          <h2 style={{ fontSize: '1rem', marginTop: 0 }}>Чертёж и спецификация</h2>
+          <Blueprint2D blueprint={blueprint} />
+        </section>
+      </main>
     </div>
   );
 }
