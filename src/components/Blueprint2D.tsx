@@ -15,6 +15,7 @@
  */
 
 import type { GateData, TrackBlueprint } from '../types/track';
+import { TRICK_LABELS } from '../core/generator';
 
 /* ------------------------------------------------------------------ */
 /* Константы листа                                                     */
@@ -550,6 +551,215 @@ function TitleBlock({ bp }: { bp: TrackBlueprint }) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Таблица спецификации ворот (Подшаг 6.2)                               */
+/* ------------------------------------------------------------------ */
+
+/** Человекочитаемое название типа ворот. */
+function gateTypeLabel(type: GateData['type']): string {
+  return type === 'standard' ? 'Стандартные' : TRICK_LABELS[type];
+}
+
+/** Угол поворота ворот вокруг оси Y (yaw) в градусах. */
+function yawDegrees(gate: GateData): number {
+  return (gate.rotation[1] * 180) / Math.PI;
+}
+
+const SPEC_HEADERS = [
+  '№',
+  'Тип элемента',
+  'Координаты центра (X, Y, Z), м',
+  'Yaw, °',
+  'Габариты W × H, м',
+  'Дистанция до след. ворот (по прямой / по траектории), м',
+  'Мин. зазор до стен, м',
+];
+
+const SPEC_COL_WIDTHS = ['4%', '20%', '19%', '7%', '11%', '25%', '14%'];
+
+function SpecificationTable({ bp }: { bp: TrackBlueprint }) {
+  const gates = [...bp.gates].sort((a, b) => a.index - b.index);
+  const isLast = (g: GateData) => g.index === gates.length - 1;
+  const clearance = (g: GateData) =>
+    bp.config.isUnlimited ? '∞' : `${fmt(g.wallClearance, 2)} м`;
+
+  return (
+    <div
+      style={{
+        width: SVG_W + 48,
+        margin: '16px auto 0',
+        background: '#ffffff',
+        border: `2px solid ${INK}`,
+        boxShadow: '0 4px 18px rgba(15, 23, 42, 0.18)',
+        padding: 24,
+        boxSizing: 'border-box',
+        fontFamily: FONT,
+        color: INK,
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'baseline',
+          borderBottom: `1.5px solid ${INK}`,
+          paddingBottom: 6,
+          marginBottom: 10,
+        }}
+      >
+        <span style={{ fontSize: 16, fontWeight: 800 }}>
+          СПЕЦИФИКАЦИЯ ВОРОТ — лист 2
+        </span>
+        <span style={{ fontSize: 11, color: INK_SOFT }}>
+          Единицы: метры · углы: градусы · всего ворот: {gates.length}
+        </span>
+      </div>
+      <table
+        style={{
+          width: '100%',
+          borderCollapse: 'collapse',
+          fontSize: 11.5,
+        }}
+      >
+        <colgroup>
+          {SPEC_COL_WIDTHS.map((w, i) => (
+            <col key={i} style={{ width: w }} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr style={{ background: '#f1f5f9' }}>
+            {SPEC_HEADERS.map((h) => (
+              <th
+                key={h}
+                style={{
+                  border: `1px solid ${INK_SOFT}`,
+                  padding: '6px 8px',
+                  textAlign: 'left',
+                  fontWeight: 700,
+                  fontSize: 11,
+                }}
+              >
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {gates.map((g, i) => {
+            const isTrick = g.type !== 'standard';
+            const accent = isTrick ? GATE_TRICK : GATE_STD;
+            const [x, y, z] = g.position;
+            return (
+              <tr
+                key={g.id}
+                style={{ background: i % 2 === 1 ? '#f8fafc' : '#ffffff' }}
+              >
+                <td
+                  style={{
+                    border: `1px solid ${INK_SOFT}`,
+                    padding: '5px 8px',
+                    fontWeight: 700,
+                    color: accent,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  #{g.index + 1}
+                </td>
+                <td style={{ border: `1px solid ${INK_SOFT}`, padding: '5px 8px' }}>
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      width: 8,
+                      height: 8,
+                      borderRadius: 2,
+                      background: accent,
+                      marginRight: 6,
+                    }}
+                  />
+                  {gateTypeLabel(g.type)}
+                </td>
+                <td
+                  style={{
+                    border: `1px solid ${INK_SOFT}`,
+                    padding: '5px 8px',
+                    whiteSpace: 'nowrap',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  ({fmt(x, 2)}; {fmt(y, 2)}; {fmt(z, 2)})
+                </td>
+                <td
+                  style={{
+                    border: `1px solid ${INK_SOFT}`,
+                    padding: '5px 8px',
+                    whiteSpace: 'nowrap',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {fmt(yawDegrees(g), 1)}°
+                </td>
+                <td
+                  style={{
+                    border: `1px solid ${INK_SOFT}`,
+                    padding: '5px 8px',
+                    whiteSpace: 'nowrap',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {fmt(g.width, 2)} × {fmt(g.height, 2)}
+                </td>
+                <td
+                  style={{
+                    border: `1px solid ${INK_SOFT}`,
+                    padding: '5px 8px',
+                    whiteSpace: 'nowrap',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {isLast(g)
+                    ? '— (финал круга)'
+                    : `${fmt(g.distanceToNextStraight, 2)} / ${fmt(g.distanceToNextSpline, 2)}`}
+                </td>
+                <td
+                  style={{
+                    border: `1px solid ${INK_SOFT}`,
+                    padding: '5px 8px',
+                    whiteSpace: 'nowrap',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {clearance(g)}
+                </td>
+              </tr>
+            );
+          })}
+          {gates.length === 0 && (
+            <tr>
+              <td
+                colSpan={SPEC_HEADERS.length}
+                style={{
+                  border: `1px solid ${INK_SOFT}`,
+                  padding: 10,
+                  textAlign: 'center',
+                  color: INK_SOFT,
+                }}
+              >
+                Ворота на трассе отсутствуют
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      <div style={{ marginTop: 8, fontSize: 10.5, color: INK_SOFT }}>
+        Примечания: координаты — центр проёма (Y-up, пол Y = 0); Yaw — поворот
+        плоскости ворот вокруг вертикальной оси Y; дистанции указаны до следующих
+        по порядку ворот (последние ворота замыкают круг); зазор «∞» — сцена без
+        границ помещения (isUnlimited).
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Компонент                                                           */
 /* ------------------------------------------------------------------ */
 
@@ -598,6 +808,7 @@ export default function Blueprint2D({ blueprint }: { blueprint: TrackBlueprint }
           <TitleBlock bp={blueprint} />
         </svg>
       </div>
+      <SpecificationTable bp={blueprint} />
     </div>
   );
 }
