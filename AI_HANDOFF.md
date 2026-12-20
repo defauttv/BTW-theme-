@@ -11,7 +11,7 @@
 
 - **Шаг 1 из 7 — ВЫПОЛНЕН.** Каркас Vite + React + TS создан, типы трассы определены, `npm run build` проходит без ошибок (tsc strict + vite build, ✓ built).
 - **Шаг 2 из 7 — ВЫПОЛНЕН** (подшаги 2.1–2.3): созданы `src/core/math.ts` (математические утилиты), `src/core/collision.ts` (валидация ворот) и `src/core/generator.ts` (базовый генератор `generateTrack`, цикл до 30 попыток, seed = config.seed + attempt * 7919). Тестовая страница в `src/App.tsx` вызывает генератор для 5" дрона и показывает `isValid`, `totalLength`, `warnings`, координаты ворот. `npm run build` — успешно.
-- **Шаг 3 из 7 — СЛЕДУЮЩИЙ:** `src/core/tricks.ts` (параметры/геометрия трюковых ворот по `TrickType`), затем 3D-сцена Three.js по `TrackBlueprint`.
+- **Шаг 3 из 7 — В РАБОТЕ.** Подшаг 3.1 ВЫПОЛНЕН: создан `src/core/tricks.ts` (геометрия трюковых участков по `TrickType`). Далее: 3D-сцена Three.js по `TrackBlueprint`.
 - Шаги 4–7 — не начаты.
 
 ---
@@ -105,3 +105,8 @@ export function generateTrack(config: TrackConfig): TrackBlueprint;
   - первая попытка с `isValid === true` возвращается немедленно; иначе возвращается лучший вариант (минимум нарушений) + предупреждение на русском. Детерминированность: одинаковый seed → идентичный чертёж.
   - `src/App.tsx` заменён на тестовую страницу: вызов `generateTrack` для 5" дрона (комната 12 × 8 × 4 м, 6 ворот, intermediate, seed 42), вывод `isValid`, `totalLength`, `warnings` и таблицы координат ворот.
   Проверка: `npm run build` — успешно (tsc strict + vite build без ошибок).
+- **Подшаг 3.1 (выполнен):** создан `src/core/tricks.ts` — генерация геометрии трюковых участков (без новых зависимостей; используется `getFlightLimits` из `math.ts` и типы из `types/track.ts`; контракт типов не менялся, существующие файлы шагов 1–2 не изменялись). Экспортируются:
+  - `buildTrickSegment(trick: TrickType, anchor: THREE.Vector3, forward: THREE.Vector3, config: TrackConfig): { points: THREE.Vector3[]; gateTypes: TrickType[]; warning?: string }` — возвращает 2–4 опорные точки участка (мировые координаты, Y-up, метры) и типы ворот для них; при нехватке места (`effectiveHeight < gateHeight * 2.5` для split-s/powerloop/dive, либо недостаточные `effectiveWidth`/`effectiveDepth` с учётом `safeMargin` и габарита ворот) — `{ points: [], gateTypes: [], warning }` с понятным сообщением на русском о причине пропуска;
+  - геометрия по типам: `split-s` — верхняя точка ~75% высоты, разворот 180°, нижняя точка строго под верхней (2 ворот); `powerloop` — вход внизу + высокая верхняя точка петли над ним по оси Y (2 ворот); `dive` — набор высоты + почти вертикальный спуск вниз (2 ворот); `slalom` — 3 точки со смещением влево-вправо перпендикулярно `forward` (3 ворот); `corkscrew` — 3 точки по спирали с плавным подъёмом по Y (2 ворот); все точки клампятся внутрь безопасной зоны комнаты;
+  - интерфейс результата `TrickSegment` (`points`, `gateTypes`, опциональный `warning`).
+  Проверка: компилятор TypeScript без ошибок; финальная `npm run build` — успешно.
