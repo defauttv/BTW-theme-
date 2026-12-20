@@ -1,16 +1,26 @@
 /**
  * src/App.tsx
- * Шаг 2.3 — временная тестовая страница: вызов generateTrack для 5" дрона
- * и вывод isValid, totalLength, warnings и списка координат ворот.
- * (Полноценный UI/3D-сцена появятся на Шаге 3.)
+ * Подшаг 7.2 — финальная сборка: тестовая страница генератора + панель
+ * кнопок экспорта/импорта в правой части верхней шапки.
+ *
+ * Экспорт: SVG / PNG (2D-чертёж), OBJ (3D), JSON (чертёж) — функции из
+ * `src/utils/exporters.ts`. Импорт: скрытый <input type="file" accept=".json">,
+ * загруженный TrackBlueprint подставляется в состояние и обновляет config.
  */
 
-import { useMemo } from 'react';
-import type { TrackConfig } from './types/track';
+import { useMemo, useRef, useState } from 'react';
+import type { TrackBlueprint, TrackConfig } from './types/track';
 import { DRONE_PRESET_MM, generateTrack } from './core/generator';
+import {
+  exportBlueprintPNG,
+  exportBlueprintSVG,
+  exportTrackJSON,
+  exportTrackOBJ,
+  importTrackJSON,
+} from './utils/exporters';
 
-/** Тестовая конфигурация: 5" дрон, комната 12 × 8 × 4 м, 6 ворот, intermediate. */
-const TEST_CONFIG: TrackConfig = {
+/** Базовая конфигурация: 5" дрон, комната 12 × 8 × 4 м, 6 ворот, intermediate. */
+const BASE_CONFIG: TrackConfig = {
   dronePreset: '5inch',
   droneSizeMm: DRONE_PRESET_MM['5inch'],
   gateWidth: 0.8,
@@ -28,16 +38,126 @@ const TEST_CONFIG: TrackConfig = {
 
 const fmt = (v: number): string => v.toFixed(2);
 
+/** Компактная стилизация кнопки панели экспорта. */
+const exportButtonStyle: React.CSSProperties = {
+  padding: '4px 10px',
+  fontSize: '0.8rem',
+  border: '1px solid #999',
+  borderRadius: 6,
+  background: '#f4f4f6',
+  color: '#222',
+  cursor: 'pointer',
+  whiteSpace: 'nowrap',
+};
+
 function App() {
-  const blueprint = useMemo(() => generateTrack(TEST_CONFIG), []);
+  /** Конфигурация текущей трассы (обновляется при импорте .json). */
+  const [config, setConfig] = useState<TrackConfig>(BASE_CONFIG);
+  /** Импортированный чертёж; null — трасса генерируется из config. */
+  const [imported, setImported] = useState<TrackBlueprint | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const blueprint = useMemo<TrackBlueprint>(
+    () => imported ?? generateTrack(config),
+    [imported, config],
+  );
+
+  /** Обработка выбора .json файла: импорт чертежа + обновление config. */
+  const handleImportFile = (event: React.ChangeEvent<HTMLInputElement>): void => {
+    const input = event.target;
+    const file = input.files?.[0];
+    if (file === undefined || file === null) return;
+
+    importTrackJSON(file)
+      .then((bp) => {
+        setImported(bp);
+        setConfig(bp.config);
+      })
+      .catch((err: unknown) => {
+        alert(`Не удалось импортировать JSON: ${err instanceof Error ? err.message : String(err)}`);
+      })
+      .finally(() => {
+        input.value = ''; // позволяем повторно загрузить тот же файл
+      });
+  };
 
   return (
-    <div style={{ padding: '2rem', fontFamily: 'system-ui, sans-serif', maxWidth: 860 }}>
-      <h1>FPV Track Generator — тест генератора (Шаг 2.3)</h1>
+    <div style={{ padding: '2rem', fontFamily: 'system-ui, sans-serif', maxWidth: 960 }}>
+      {/* ---------- Верхняя шапка: заголовок слева, панель экспорта справа ---------- */}
+      <header
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '1rem',
+          flexWrap: 'wrap',
+          borderBottom: '1px solid #ddd',
+          paddingBottom: '0.75rem',
+          marginBottom: '1rem',
+        }}
+      >
+        <h1 style={{ margin: 0, fontSize: '1.3rem' }}>FPV Track Generator</h1>
+
+        {/* Компактная панель кнопок экспорта/импорта (Подшаг 7.2) */}
+        <nav aria-label="Экспорт и импорт трассы" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            style={exportButtonStyle}
+            onClick={() => exportBlueprintSVG()}
+            title="Скачать 2D-чертёж в формате SVG"
+          >
+            Скачать SVG
+          </button>
+          <button
+            type="button"
+            style={exportButtonStyle}
+            onClick={() => exportBlueprintPNG()}
+            title="Скачать 2D-чертёж в формате PNG (×2, белый фон)"
+          >
+            Скачать PNG
+          </button>
+          <button
+            type="button"
+            style={exportButtonStyle}
+            onClick={() => exportTrackOBJ(blueprint)}
+            title="Скачать 3D-модель трассы в формате OBJ"
+          >
+            Экспорт 3D (.OBJ)
+          </button>
+          <button
+            type="button"
+            style={exportButtonStyle}
+            onClick={() => exportTrackJSON(blueprint)}
+            title="Сохранить TrackBlueprint в JSON"
+          >
+            Сохранить .JSON
+          </button>
+          <button
+            type="button"
+            style={exportButtonStyle}
+            onClick={() => fileInputRef.current?.click()}
+            title="Загрузить TrackBlueprint из .JSON файла"
+          >
+            Загрузить .JSON
+          </button>
+          {/* Скрытый file input для импорта .json */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json"
+            style={{ display: 'none' }}
+            onChange={handleImportFile}
+          />
+        </nav>
+      </header>
+
       <p>
-        Конфигурация: 5&quot; дрон ({TEST_CONFIG.droneSizeMm} мм),{' '}
-        комната {TEST_CONFIG.roomWidth} × {TEST_CONFIG.roomDepth} × {TEST_CONFIG.roomHeight} м,{' '}
-        ворот: {TEST_CONFIG.gateCount}, сложность: {TEST_CONFIG.difficulty}, seed: {TEST_CONFIG.seed}.
+        Конфигурация: 5&quot; дрон ({config.droneSizeMm} мм), комната {config.roomWidth} ×{' '}
+        {config.roomDepth} × {config.roomHeight} м, ворот: {config.gateCount}, сложность:{' '}
+        {config.difficulty}, seed: {config.seed}.{' '}
+        {imported !== null && (
+          <b style={{ color: '#0a66c2' }}>Загружен чертёж из .JSON.</b>
+        )}
       </p>
 
       <h2>Результат</h2>
