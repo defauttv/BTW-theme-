@@ -1,41 +1,46 @@
-import type { TrackBlueprint } from './types/track';
-import Viewport3D from './components/Viewport3D';
+/**
+ * src/App.tsx — корневой компонент (Шаг 5).
+ * Компактная шапка сверху; ниже flex-контейнер: Sidebar (настройки) + Viewport3D (сцена).
+ * blueprint пересчитывается автоматически при любом изменении config (useMemo).
+ */
 
-/** Тестовый чертёж трассы (до подключения генератора из src/core/). */
-const TEST_BLUEPRINT: TrackBlueprint = {
-  config: {
-    dronePreset: '5inch',
-    droneSizeMm: 250,
-    gateWidth: 1.2,
-    gateHeight: 1.2,
-    roomWidth: 20,
-    roomDepth: 30,
-    roomHeight: 6,
-    isUnlimited: false,
-    gateCount: 4,
-    difficulty: 'intermediate',
-    tricks: ['powerloop', 'split-s'],
-    seed: 42,
-  },
-  gates: [],
-  splinePoints: [
-    [-6, 1.0, 12],
-    [-4, 1.6, 7],
-    [0, 2.2, 3],
-    [5, 1.8, -1],
-    [6, 1.2, -6],
-    [2, 2.6, -10],
-    [-4, 1.4, -12],
-  ],
-  totalLength: 42.5,
-  isValid: true,
-  warnings: [],
-};
+import { useMemo, useState } from 'react';
+import type { TrackConfig } from './types/track';
+import { DEFAULT_CONFIG, generateTrack } from './core/generator';
+import Sidebar from './components/Sidebar';
+import Viewport3D from './components/Viewport3D';
+import './App.css';
 
 function App() {
+  const [config, setConfig] = useState<TrackConfig>(DEFAULT_CONFIG);
+  const [showDimensions, setShowDimensions] = useState<boolean>(false);
+
+  const blueprint = useMemo(() => generateTrack(config), [config]);
+
   return (
-    <div style={{ width: '100vw', height: '100vh', margin: 0, padding: 0, overflow: 'hidden' }}>
-      <Viewport3D blueprint={TEST_BLUEPRINT} showDimensions={false} />
+    <div className="app-root">
+      {/* Шапка: слева бренд, справа место под будущие вкладки «3D / Чертеж» и экспорт (Шаги 6–7) */}
+      <header className="app-header">
+        <div className="app-header-left">
+          <span className="app-logo">▲</span>
+          <h1 className="app-title">FPV Track Generator</h1>
+          <span className="app-subtitle">3D-генератор трасс для FPV-гонок</span>
+        </div>
+        <div className="app-header-right">{/* Шаг 6–7: вкладки «3D / Чертеж», кнопки экспорта */}</div>
+      </header>
+
+      <div className="app-body">
+        <Sidebar
+          config={config}
+          onChange={setConfig}
+          showDimensions={showDimensions}
+          onToggleDimensions={setShowDimensions}
+          blueprint={blueprint}
+        />
+        <main className="app-viewport">
+          <Viewport3D blueprint={blueprint} showDimensions={showDimensions} />
+        </main>
+      </div>
     </div>
   );
 }
