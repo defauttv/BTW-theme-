@@ -10,8 +10,9 @@
 ## Текущий статус
 
 - **Шаг 1 из 7 — ВЫПОЛНЕН.** Каркас Vite + React + TS создан, типы трассы определены, `npm run build` проходит без ошибок (tsc strict + vite build, ✓ built).
-- **Шаг 2 из 7 — В РАБОТЕ. Подшаги 2.1 и 2.2 ВЫПОЛНЕНЫ:** созданы математические утилиты `src/core/math.ts` и валидация трассы `src/core/collision.ts` (см. «История шагов`). Остальная часть Шага 2 (`src/core/generator.ts`) — не начата.
-- Шаги 3–7 — не начаты.
+- **Шаг 2 из 7 — ВЫПОЛНЕН** (подшаги 2.1–2.3): созданы `src/core/math.ts` (математические утилиты), `src/core/collision.ts` (валидация ворот) и `src/core/generator.ts` (базовый генератор `generateTrack`, цикл до 30 попыток, seed = config.seed + attempt * 7919). Тестовая страница в `src/App.tsx` вызывает генератор для 5" дрона и показывает `isValid`, `totalLength`, `warnings`, координаты ворот. `npm run build` — успешно.
+- **Шаг 3 из 7 — СЛЕДУЮЩИЙ:** `src/core/tricks.ts` (параметры/геометрия трюковых ворот по `TrickType`), затем 3D-сцена Three.js по `TrackBlueprint`.
+- Шаги 4–7 — не начаты.
 
 ---
 
@@ -97,4 +98,10 @@ export function generateTrack(config: TrackConfig): TrackBlueprint;
   - каждое нарушение увеличивает `violations` и добавляет предупреждение на русском (дубликаты отсекаются);
   - попарная проверка центров ворот: расстояние < `Math.max(g1.width, g2.width) * 0.9` засчитывается как пересечение (`violations++` + предупреждение);
   - `isValid === (violations === 0)`.
+  Проверка: `npm run build` — успешно (tsc strict + vite build без ошибок).
+- **Подшаг 2.3 (выполнен):** создан `src/core/generator.ts` — базовый генератор трасс (без новых зависимостей; используются `createRng`, `getFlightLimits`, `computeGateRotation` из `math.ts` и `validateGates` из `collision.ts`; контракт типов не менялся). Экспортируются `generateTrack(config: TrackConfig): TrackBlueprint` и `DRONE_PRESET_MM: Record<DronePreset, number>`:
+  - цикл до 30 попыток (attempt = 0..29, seed = `config.seed + attempt * 7919`): контрольные точки упорядочены по кругу (эллипс + шум) внутри безопасных границ (`effectiveWidth/Depth/Height` из `getFlightLimits`), замкнутый `THREE.CatmullRomCurve3(points, true, 'catmullrom', 0.5)`, `gateCount` ворот через равные шаги по сплайну, ориентация по касательной;
+  - для каждых ворот считаются `distanceToNextStraight` (по прямой до следующих, последние — к первым), `distanceToNextSpline` (по дискретизации сплайна, 600 сегментов) и `wallClearance` (из `validateGates`); тип ворот — `standard` или трюк из `config.tricks` с долей по `difficulty` (beginner 10% / intermediate 30% / pro 50%), размеры масштабируются от `droneSizeMm`;
+  - первая попытка с `isValid === true` возвращается немедленно; иначе возвращается лучший вариант (минимум нарушений) + предупреждение на русском. Детерминированность: одинаковый seed → идентичный чертёж.
+  - `src/App.tsx` заменён на тестовую страницу: вызов `generateTrack` для 5" дрона (комната 12 × 8 × 4 м, 6 ворот, intermediate, seed 42), вывод `isValid`, `totalLength`, `warnings` и таблицы координат ворот.
   Проверка: `npm run build` — успешно (tsc strict + vite build без ошибок).
