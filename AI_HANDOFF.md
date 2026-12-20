@@ -10,7 +10,7 @@
 ## Текущий статус
 
 - **Шаг 1 из 7 — ВЫПОЛНЕН.** Каркас Vite + React + TS создан, типы трассы определены, `npm run build` проходит без ошибок (tsc strict + vite build, ✓ built).
-- **Шаг 2 из 7 — В РАБОТЕ. Подшаг 2.1 ВЫПОЛНЕН:** созданы математические утилиты `src/core/math.ts` (см. «История шагов»). Остальная часть Шага 2 (`src/core/generator.ts`) — не начата.
+- **Шаг 2 из 7 — В РАБОТЕ. Подшаги 2.1 и 2.2 ВЫПОЛНЕНЫ:** созданы математические утилиты `src/core/math.ts` и валидация трассы `src/core/collision.ts` (см. «История шагов`). Остальная часть Шага 2 (`src/core/generator.ts`) — не начата.
 - Шаги 3–7 — не начаты.
 
 ---
@@ -91,4 +91,10 @@ export function generateTrack(config: TrackConfig): TrackBlueprint;
   - `getFlightLimits(config: TrackConfig): FlightLimits` — `{ minTurnRadius, safeMargin, effectiveWidth, effectiveDepth, effectiveHeight }` по `droneSizeMm` и `difficulty` (beginner — большие отступы/радиус, pro — плотнее к стенам); при `isUnlimited === true` — виртуальная площадка 60 × 60 × 25 м.
   - `computeGateRotation(tangent: THREE.Vector3): [number, number, number]` — углы Эйлера (XYZ), разворачивающие локальную ось `+Z` ворот вдоль касательной без завала горизонта (roll = 0; стабильный запасной ориентир для почти вертикальных касательных).
   - `getGateCorners(position, rotation, width, height): THREE.Vector3[]` — 4 мировых угла прямоугольной рамки ворот в Y-up (нижний левый → нижний правый → верхний правый → верхний левый).
+  Проверка: `npm run build` — успешно (tsc strict + vite build без ошибок).
+- **Подшаг 2.2 (выполнен):** создан `src/core/collision.ts` — валидация трассы (без новых зависимостей; используются `getGateCorners` и `getFlightLimits` из `src/core/math.ts`; контракт типов не менялся). Экспортируется `validateGates(gates: GateData[], config: TrackConfig): { isValid, violations, warnings, wallClearances }`:
+  - для каждых ворот проверяются все 4 угла рамки на выход за границы комнаты (X ∈ [-W/2, +W/2], Z ∈ [-D/2, +D/2], Y ∈ [0.05, H]); считается минимальный зазор от углов до ближайшей стены/пола/потолка в `wallClearances` (при `isUnlimited: true` — `999`, ограничения по X/Z/Y-верх снимаются, проверка пола остаётся);
+  - каждое нарушение увеличивает `violations` и добавляет предупреждение на русском (дубликаты отсекаются);
+  - попарная проверка центров ворот: расстояние < `Math.max(g1.width, g2.width) * 0.9` засчитывается как пересечение (`violations++` + предупреждение);
+  - `isValid === (violations === 0)`.
   Проверка: `npm run build` — успешно (tsc strict + vite build без ошибок).
