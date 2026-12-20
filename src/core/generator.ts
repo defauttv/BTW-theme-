@@ -27,6 +27,7 @@ import type {
 } from '../types/track';
 import { computeGateRotation, createRng, getFlightLimits } from './math';
 import { validateGates } from './collision';
+import { buildTrickSegment } from './tricks';
 
 /* ------------------------------------------------------------------ */
 /* Константы                                                           */
@@ -70,6 +71,16 @@ interface AttemptResult {
   warnings: string[];
 }
 
+/** Результат встраивания трюковых сегментов в трассу (Шаг 3.2). */
+interface TrickIntegration {
+  /** Обновлённые контрольные точки сплайна (часть из них — точки трюков). */
+  points: THREE.Vector3[];
+  /** Типы ворот по индексам (позиция в массиве === gate.index после перенумерации). */
+  types: ('standard' | TrickType)[];
+  /** Предупреждения от buildTrickSegment / о лимитах ворот. */
+  warnings: string[];
+}
+
 /* ------------------------------------------------------------------ */
 /* Вспомогательные функции                                             */
 /* ------------------------------------------------------------------ */
@@ -91,6 +102,125 @@ function pickGateType(
   if (rng() >= TRICK_SHARE[config.difficulty]) return 'standard';
   const idx = Math.min(Math.floor(rng() * config.tricks.length), config.tricks.length - 1);
   return config.tricks[idx] ?? 'standard';
+}
+
+/**
+ * Встраивает трюковые сегменты из buildTrickSegment в контрольные точки сплайна
+ * (Шаг 3.2). Вызывается ДО построения кривой, поэтому ворота автоматически
+ * получают позиции/касательные на трюковых точках, а вертикальные участки
+ * (dive / powerloop) ориентируются по касательной сплайна через
+ * computeGateRotation и проходят validateGates.
+ *
+ * Условие запуска (в вызывающем коде): config.tricks.length > 0 && gateCount >= 4.
+ * Если трюков больше, чем вмещает gateCount, берутся первые подходящие: суммарное
+ * число ворот (трюковые + стандартные между сегментами) не превышает gateCount.
+ *
+ * @param points    исходные контрольные точки замкнутой орбиты (меняются на месте).
+ * @param curveSeed seed попытки — детерминированный rng для выбора якорей.
+ */
+function integrateTrickSegments(
+  points: THREE.Vector3[],
+  config: TrackConfig,
+  curveSeed: number,
+): TrickIntegration {
+  const out: TrickIntegration = {
+    points,
+    types: points.map(() => 'standard' as const),
+    warnings: [],
+  };
+  const n = points.length;
+  if (n < 3) return out;
+
+  const rng = createRng(curveSeed);
+  const used = new Array<boolean>(n).fill(false);
+  let remaining = config.gateCount; // лимит ворот: трюковые + стандартные-заполнители
+  let placedTricks = 0;
+  let skippedByLimits = 0;
+
+  for (const trick of config.tricks) {
+    if (remaining <= 0) {
+      out.warnings.push(
+        `Трюк «${trick}» пропущен: лимит ворот (${config.gateCount}) уже исчерпан ` +
+          `встроенными трюковыми сегментами.`,
+      );
+      skippedByLimits++;
+      continue;
+    }
+    // Ищем свободный якорь с максимальным разбросом от других трюковых участков.
+    let bestIdx = -1;
+    let bestScore = Number.NEGATIVE_INFINITY;
+    for (let i = 0; i < n; i++) {
+      if (used[i]) continue;
+      let minDist = Number.POSITIVE_INFINITY;
+      for (let j = 0; j < n; j++) {
+        if (j === i || !used[j]) continue;
+        const a = points[i];
+        const b = points[j];
+        if (a && b) minDist = Math.min(minDist, a.distanceTo(b));
+      }
+      if (minDist === Number.POSITIVE_INFINITY) minDist = 0; // первый сегмент — любой якорь
+      const score = minDist + rng() * 0.5;
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) break;
+
+    const anchor = points[bestIdx];
+    const nextPt = points[(bestIdx + 1) % n];
+    const prevPt = points[(bestIdx - 1 + n) % n];
+    if (!anchor || !nextPt || !prevPt) break;
+
+    // Направление полёта — хорда вокруг якоря вдоль орбиты.
+    const forward = nextPt.clone().sub(prevPt);
+
+    const seg = buildTrickSegment(trick, anchor, forward, config);
+    if (seg.warning !== undefined) {
+      out.warnings.push(seg.warning);
+    }
+    if (seg.points.length === 0) continue; // трюк пропущен (мало места)
+
+    const gatesNeeded = seg.gateTypes.length;
+    if (gatesNeeded > remaining) {
+      out.warnings.push(
+        `Трюк «${trick}» пропущен: не хватает лимита ворот — нужно ${gatesNeeded}, ` +
+          `свободно ${remaining} из ${config.gateCount}.`,
+      );
+      continue;
+    }
+
+    // Заменяем контрольные точки участка (начиная с якоря) на геометрию трюка.
+    for (let k = 0; k < seg.points.length; k++) {
+      const idx = (bestIdx + k) % n;
+      const sp = seg.points[k];
+      const cur = points[idx];
+      if (sp && cur) cur.copy(sp);
+      used[idx] = true;
+    }
+    // Типы ворот: ровно по одному на точку сегмента (gateTypes.length <= points.length).
+    for (let k = 0; k < seg.gateTypes.length; k++) {
+      const gt = seg.gateTypes[k];
+      if (gt !== undefined) out.types[(bestIdx + k) % n] = gt;
+    }
+    remaining -= gatesNeeded;
+    placedTricks++;
+  }
+
+  // Стандартные заполнители между трюковыми участками, если лимит ворот позволяет.
+  for (let i = 0; i < n && remaining > 0; i++) {
+    if (!used[i]) remaining--;
+  }
+  // Если gateCount больше числа контрольных точек — часть ворот будет размещена
+  // между ними по сплайну (это допустимо, предупреждение не требуется).
+  if (placedTricks === 0 && skippedByLimits === 0) {
+    out.warnings.push(
+      'Ни один трюк не встроен: для всех выбранных трюков не хватило места в комнате ' +
+        '(см. предупреждения выше) — трасса состоит только из стандартных ворот.',
+    );
+  }
+
+  return out;
 }
 
 /**
@@ -161,6 +291,15 @@ function buildAttempt(config: TrackConfig, seed: number): AttemptResult {
     points.push(new THREE.Vector3(x, y, z));
   }
 
+  // --- Шаг 3.2: встраивание трюковых сегментов в контрольные точки ---------
+  let trickTypes: ('standard' | TrickType)[] = points.map(() => 'standard');
+  let trickWarnings: string[] = [];
+  if (config.tricks.length > 0 && config.gateCount >= 4) {
+    const integration = integrateTrickSegments(points, config, seed);
+    trickTypes = integration.types;
+    trickWarnings = integration.warnings;
+  }
+
   const curve = new THREE.CatmullRomCurve3(points, true, 'catmullrom', 0.5);
   const { pts: sampled, length: totalLength } = sampleClosedSpline(curve, SPLINE_SAMPLES);
 
@@ -170,16 +309,27 @@ function buildAttempt(config: TrackConfig, seed: number): AttemptResult {
   const gateHeight = config.gateHeight * Math.max(droneScale, 0.6);
 
   // --- Ворота вдоль сплайна -------------------------------------------------
+  // Если трюки встроены, число ворот совпадает с числом контрольных точек:
+  // каждая i-я ворота стоит на i-й точке (spaced t = i/n) и получает её тип.
   const n = Math.max(1, Math.floor(config.gateCount));
   const rawGates: GateData[] = [];
   for (let i = 0; i < n; i++) {
     const t = i / n;
     const { position, tangent } = pointAndTangent(curve, t);
+    // Ориентация строго по касательной сплайна; для почти вертикальных участков
+    // (dive / powerloop) computeGateRotation использует стабильный запасной
+    // ориентир (roll = 0), поэтому validateGates проходит корректно.
     const rotation = computeGateRotation(tangent);
+    let type: 'standard' | TrickType;
+    if (config.tricks.length > 0 && config.gateCount >= 4 && n === points.length) {
+      type = trickTypes[i] ?? 'standard';
+    } else {
+      type = pickGateType(i, n, config, rng);
+    }
     rawGates.push({
       id: `gate-${i}`,
       index: i,
-      type: pickGateType(i, n, config, rng),
+      type,
       position: [position.x, position.y, position.z],
       rotation,
       width: gateWidth,
@@ -234,16 +384,12 @@ function buildAttempt(config: TrackConfig, seed: number): AttemptResult {
     g.distanceToNextSpline = splineDist;
   }
 
-  const splinePoints: [number, number, number][] = points.map(
-    (p) => [p.x, p.y, p.z] as [number, number, number],
-  );
-
   return {
     gates: rawGates,
-    splinePoints,
+    splinePoints: points.map((p) => [p.x, p.y, p.z] as [number, number, number]),
     totalLength,
     violations: Number.POSITIVE_INFINITY,
-    warnings: [],
+    warnings: trickWarnings,
   };
 }
 
@@ -276,7 +422,10 @@ export function generateTrack(config: TrackConfig): TrackBlueprint {
       gate.wallClearance = validation.wallClearances[i] ?? 0;
     });
     candidate.violations = validation.violations;
-    candidate.warnings = validation.warnings;
+    // Объединяем предупреждения трюковых сегментов и валидации без дубликатов.
+    const merged = new Set(candidate.warnings);
+    for (const w of validation.warnings) merged.add(w);
+    candidate.warnings = [...merged];
 
     if (validation.isValid) {
       best = candidate; // первая успешная — сразу выходим

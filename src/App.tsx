@@ -21,7 +21,8 @@ const TEST_CONFIG: TrackConfig = {
   isUnlimited: false,
   gateCount: 6,
   difficulty: 'intermediate',
-  tricks: ['powerloop', 'split-s', 'dive', 'slalom', 'corkscrew'],
+  // Шаг 3.2: трюки встроены в сплайн через buildTrickSegment (подшаг 3.1).
+  tricks: ['slalom', 'powerloop'],
   seed: 42,
 };
 

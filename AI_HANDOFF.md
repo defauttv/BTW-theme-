@@ -11,7 +11,7 @@
 
 - **Шаг 1 из 7 — ВЫПОЛНЕН.** Каркас Vite + React + TS создан, типы трассы определены, `npm run build` проходит без ошибок (tsc strict + vite build, ✓ built).
 - **Шаг 2 из 7 — ВЫПОЛНЕН** (подшаги 2.1–2.3): созданы `src/core/math.ts` (математические утилиты), `src/core/collision.ts` (валидация ворот) и `src/core/generator.ts` (базовый генератор `generateTrack`, цикл до 30 попыток, seed = config.seed + attempt * 7919). Тестовая страница в `src/App.tsx` вызывает генератор для 5" дрона и показывает `isValid`, `totalLength`, `warnings`, координаты ворот. `npm run build` — успешно.
-- **Шаг 3 из 7 — В РАБОТЕ.** Подшаг 3.1 ВЫПОЛНЕН: создан `src/core/tricks.ts` (геометрия трюковых участков по `TrickType`). Далее: 3D-сцена Three.js по `TrackBlueprint`.
+- **Шаг 3 из 7 — ВЫПОЛНЕН** (подшаги 3.1–3.2): создан `src/core/tricks.ts` (геометрия трюковых участков по `TrickType`, `buildTrickSegment`); в `src/core/generator.ts` трюковые сегменты встроены в контрольные точки сплайна, воротам назначаются трюковые `GateData.type`, предупреждения попадают в `TrackBlueprint.warnings` без дубликатов. В тестовом конфиге `src/App.tsx` — `tricks: ['slalom', 'powerloop']`. Следующий шаг: **Шаг 4 — `src/components/Viewport3D.tsx`** (3D-сцена Three.js по `TrackBlueprint`: комната, ворота с типами, сплайн).
 - Шаги 4–7 — не начаты.
 
 ---
@@ -110,3 +110,10 @@ export function generateTrack(config: TrackConfig): TrackBlueprint;
   - геометрия по типам: `split-s` — верхняя точка ~75% высоты, разворот 180°, нижняя точка строго под верхней (2 ворот); `powerloop` — вход внизу + высокая верхняя точка петли над ним по оси Y (2 ворот); `dive` — набор высоты + почти вертикальный спуск вниз (2 ворот); `slalom` — 3 точки со смещением влево-вправо перпендикулярно `forward` (3 ворот); `corkscrew` — 3 точки по спирали с плавным подъёмом по Y (2 ворот); все точки клампятся внутрь безопасной зоны комнаты;
   - интерфейс результата `TrickSegment` (`points`, `gateTypes`, опциональный `warning`).
   Проверка: компилятор TypeScript без ошибок; финальная `npm run build` — успешно.
+- **Подшаг 3.2 (выполнен):** обновлён `src/core/generator.ts` — интеграция трюков в генератор (изменён только `generator.ts`; `track.ts`, `math.ts`, `collision.ts`, `tricks.ts`, `README.md` не менялись; контракт типов не менялся):
+  - новая внутренняя функция `integrateTrickSegments(points, config, curveSeed)`: вызывается внутри `buildAttempt`, если `config.tricks.length > 0 && config.gateCount >= 4`; для каждого трюка выбирается свободный якорь (максимально удалённый от уже встроенных участков), направление `forward` — хорда орбиты вокруг якоря, геометрия берётся из `buildTrickSegment(trick, anchor, forward, config)`; точки сегмента заменяют контрольные точки сплайна ДО построения `CatmullRomCurve3`, поэтому ворота стоят точно на трюковых точках;
+  - лимит ворот: если трюков больше, чем вмещает `gateCount`, берутся первые подходящие (`gatesNeeded <= remaining`), остальные пропускаются с предупреждением на русском;
+  - типы ворот: `GateData.type` назначается из `gateTypes` сегмента (иначе `"standard"`; старый вероятностный `pickGateType` остался для `gateCount < 4`); ориентация всех ворот — по касательной сплайна через `computeGateRotation` (стабильна и для почти вертикальных участков `dive`/`powerloop`), валидация `validateGates` проходит;
+  - все предупреждения `buildTrickSegment` объединяются с предупреждениями валидации через `Set` (без дубликатов) и попадают в `TrackBlueprint.warnings`.
+  - `src/App.tsx`: тестовый конфиг теперь `tricks: ["slalom", "powerloop"]` — в таблице ворот видны трюковые типы и координаты (проверено node-скриптом: isValid=true, powerloop-ворота на разных высотах, детерминированность сохранена).
+  Проверка: `npm run build` — успешно (tsc strict + vite build без ошибок).
